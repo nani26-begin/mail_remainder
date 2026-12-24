@@ -2,8 +2,8 @@ name: Mail reminder
 
 on:
   schedule:
-    - cron: "*/5 * * * *"    # every 5 minutes (the shortest GitHub allows; it can run a few minutes late)
-  workflow_dispatch:          # lets you run it by hand from the Actions tab
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
 
 concurrency:
   group: mail-reminder
@@ -11,7 +11,7 @@ concurrency:
 
 permissions:
   contents: read
-  actions: write              # only used by the "keep schedule alive" step
+  actions: write
 
 jobs:
   check:
@@ -41,18 +41,13 @@ jobs:
 
       - name: Check mail and send reminders
         env:
-          EXTRACTOR: gemini                 # change to "rules" for the fully offline version
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          EXTRACTOR: rules
           STATE_KEY: ${{ secrets.STATE_KEY }}
-          WHATSAPP_TOKEN: ${{ secrets.WHATSAPP_TOKEN }}
-          WHATSAPP_PHONE_NUMBER_ID: ${{ secrets.WHATSAPP_PHONE_NUMBER_ID }}
-          MY_WHATSAPP_NUMBER: ${{ secrets.MY_WHATSAPP_NUMBER }}
-          TEMPLATE_NAME: interview_reminder
-          UPDATE_TEMPLATE: mail_update
-          TEMPLATE_LANG: en
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           MY_NAME: Ajit
-          IGNORE_SENDERS: ""                # e.g. "linkedin.com,naukri.com" to silence job-alert emails
-          REMINDER_MARGIN_MIN: "10"         # send up to 10 minutes early to cover GitHub delays
+          IGNORE_SENDERS: ""
+          REMINDER_MARGIN_MIN: "10"
         run: python app.py once
 
       - name: Save state
