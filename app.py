@@ -533,6 +533,7 @@ def run_forever():
 
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "watch30":
+        import subprocess
         import time
         log.info("Starting 30s local mail watcher (Ctrl+C to stop)...")
         while True:
