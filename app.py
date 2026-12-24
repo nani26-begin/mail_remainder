@@ -349,8 +349,9 @@ def wa_post(payload):
         timeout=20,
     )
     if r.status_code != 200:
-        log.error("Telegram failed: %s %s", r.status_code, r.text[:300])
+        log.error("Telegram text failed: %s %s", r.status_code, r.text[:300])
         return False
+
     try:
         import asyncio, io, re as _re, shutil, subprocess, tempfile
         from datetime import datetime
@@ -381,32 +382,57 @@ def wa_post(payload):
                         out.extend(chunk["data"])
                 return bytes(out)
             audio_bytes = asyncio.run(_synth())
-        except Exception:
+        except Exception as e_edge:
+            log.warning("edge-tts failed, falling back to gTTS: %s", e_edge)
             from gtts import gTTS
             buf = io.BytesIO()
             gTTS(text=voice_text, lang="te", slow=False).write_to_fp(buf)
             audio_bytes = buf.getvalue()
 
-        if audio_bytes and shutil.which("ffmpeg"):
+        if not audio_bytes:
+            log.warning("Voice synthesis returned empty audio")
+            return True
+
+        sent_voice = False
+        if shutil.which("ffmpeg"):
             with tempfile.TemporaryDirectory() as td:
                 inp = Path(td) / "in.mp3"
-                out = Path(td) / "out.mp3"
+                ogg = Path(td) / "out.ogg"
                 inp.write_bytes(audio_bytes)
-                subprocess.run(
-                    ["ffmpeg", "-y", "-i", str(inp), "-filter:a", "atempo=1.08", str(out)],
-                    check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                conv = subprocess.run(
+                    [
+                        "ffmpeg", "-y", "-i", str(inp),
+                        "-filter:a", "atempo=1.08",
+                        "-c:a", "libopus", "-b:a", "48k",
+                        str(ogg),
+                    ],
+                    capture_output=True, text=True,
                 )
-                audio_bytes = out.read_bytes()
+                if conv.returncode == 0 and ogg.exists():
+                    vr = requests.post(
+                        f"https://api.telegram.org/bot{token}/sendVoice",
+                        data={"chat_id": chat_id},
+                        files={"voice": ("alert.ogg", ogg.read_bytes(), "audio/ogg")},
+                        timeout=25,
+                    )
+                    if vr.status_code == 200:
+                        sent_voice = True
+                    else:
+                        log.warning("sendVoice(ogg) failed: %s %s", vr.status_code, vr.text[:200])
+                else:
+                    log.warning("ffmpeg opus failed: %s", (conv.stderr or "")[-200:])
 
-        if audio_bytes:
-            requests.post(
-                f"https://api.telegram.org/bot{token}/sendVoice",
-                data={"chat_id": chat_id},
-                files={"voice": ("alert.mp3", io.BytesIO(audio_bytes), "audio/mpeg")},
+        if not sent_voice:
+            ar = requests.post(
+                f"https://api.telegram.org/bot{token}/sendAudio",
+                data={"chat_id": chat_id, "title": "Mail Alert"},
+                files={"audio": ("alert.mp3", io.BytesIO(audio_bytes), "audio/mpeg")},
                 timeout=25,
             )
+            if ar.status_code != 200:
+                log.warning("sendAudio fallback failed: %s %s", ar.status_code, ar.text[:200])
     except Exception as e:
-        log.warning("Voice send skipped: %s", e)
+        log.warning("Voice send failed: %s", e)
     return True
 
 def wa_clean(text, limit=200):
@@ -506,14 +532,13 @@ def run_forever():
 
 
 if __name__ == "__main__":
-    cmd = sys.argv[1] if len(sys.argv) > 1 else ""
-    if cmd == "once":
-        run_once()
-    elif cmd == "list":
-        init_db()
-        list_events()
-    elif cmd == "test":
-        ok = wa_post({"type": "template", "template": {"name": "hello_world", "language": {"code": "en_US"}}})
-        print("Sent!" if ok else "Failed, see the error above.")
-    else:
-        run_forever()
+    if len(sys.argv) > 1 and sys.argv[1] == "watch30":
+        import time
+        log.info("Starting 30s local mail watcher (Ctrl+C to stop)...")
+        while True:
+            try:
+                subprocess.run([sys.executable, __file__, "once"], check=False)
+            except KeyboardInterrupt:
+                break
+            time.sleep(30)
+        sys.exit(0)
