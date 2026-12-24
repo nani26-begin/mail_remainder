@@ -352,33 +352,44 @@ def wa_post(payload):
         log.error("Telegram failed: %s %s", r.status_code, r.text[:300])
         return False
     try:
-        from gtts import gTTS
+        import asyncio, io, shutil, subprocess, tempfile
         from datetime import datetime
-        import io, shutil, subprocess, tempfile
         now_ist = datetime.now().strftime("%I:%M %p")
         summary = " ".join(params[:2]) if params else text[:120]
         voice_text = f"బాస్, అజిత్, మెయిల్ వచ్చింది, చూసుకో. సమయం {now_ist}. సారాంశం: {summary}"
-        buf = io.BytesIO()
-        gTTS(text=voice_text, lang="te", slow=False).write_to_fp(buf)
-        buf.seek(0)
-        audio_bytes = buf.getvalue()
-        fname = "alert.mp3"
-        if shutil.which("ffmpeg"):
+        audio_bytes = b""
+        try:
+            import edge_tts
+            async def _synth():
+                communicate = edge_tts.Communicate(voice_text, "te-IN-ShrutiNeural", rate="+20%")
+                out = bytearray()
+                async for chunk in communicate.stream():
+                    if chunk["type"] == "audio":
+                        out.extend(chunk["data"])
+                return bytes(out)
+            audio_bytes = asyncio.run(_synth())
+        except Exception:
+            from gtts import gTTS
+            buf = io.BytesIO()
+            gTTS(text=voice_text, lang="te", slow=False).write_to_fp(buf)
+            audio_bytes = buf.getvalue()
+        if audio_bytes and shutil.which("ffmpeg"):
             with tempfile.TemporaryDirectory() as td:
                 inp = Path(td) / "in.mp3"
                 out = Path(td) / "out.mp3"
                 inp.write_bytes(audio_bytes)
                 subprocess.run(
-                    ["ffmpeg", "-y", "-i", str(inp), "-filter:a", "atempo=1.12", str(out)],
+                    ["ffmpeg", "-y", "-i", str(inp), "-filter:a", "atempo=1.08", str(out)],
                     check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                 )
                 audio_bytes = out.read_bytes()
-        requests.post(
-            f"https://api.telegram.org/bot{token}/sendVoice",
-            data={"chat_id": chat_id},
-            files={"voice": (fname, io.BytesIO(audio_bytes), "audio/mpeg")},
-            timeout=25,
-        )
+        if audio_bytes:
+            requests.post(
+                f"https://api.telegram.org/bot{token}/sendVoice",
+                data={"chat_id": chat_id},
+                files={"voice": ("alert.mp3", io.BytesIO(audio_bytes), "audio/mpeg")},
+                timeout=25,
+            )
     except Exception as e:
         log.warning("Voice send skipped: %s", e)
     return True
