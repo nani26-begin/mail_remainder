@@ -1,0 +1,10 @@
+venv/
+__pycache__/
+*.pyc
+.env
+credentials.json
+token.json
+reminders.db
+state.enc
+*.bak
+.DS_Store

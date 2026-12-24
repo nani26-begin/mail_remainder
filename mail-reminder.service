@@ -1,0 +1,17 @@
+# systemd service: starts the bot on boot and restarts it if it crashes.
+# Edit User and the two paths, then follow the README ("Run it forever").
+[Unit]
+Description=Mail to WhatsApp reminder bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=ubuntu
+WorkingDirectory=/home/ubuntu/mail-reminder
+EnvironmentFile=/home/ubuntu/mail-reminder/.env
+ExecStart=/home/ubuntu/mail-reminder/venv/bin/python app.py
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
