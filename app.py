@@ -353,16 +353,30 @@ def wa_post(payload):
         return False
     try:
         from gtts import gTTS
-        import io
-        # Alternate between the two Telugu voice lines
-        voice_text = "బాస్, మెయిల్ వచ్చింది, చూడండి." if name == "interview_reminder" else "బాబు అజిత్, నీకు ఒక మెయిల్ వచ్చింది, చూసుకో."
+        from datetime import datetime
+        import io, shutil, subprocess, tempfile
+        now_ist = datetime.now().strftime("%I:%M %p")
+        summary = " ".join(params[:2]) if params else text[:120]
+        voice_text = f"బాస్, అజిత్, మెయిల్ వచ్చింది, చూసుకో. సమయం {now_ist}. సారాంశం: {summary}"
         buf = io.BytesIO()
-        gTTS(text=voice_text, lang="te").write_to_fp(buf)
+        gTTS(text=voice_text, lang="te", slow=False).write_to_fp(buf)
         buf.seek(0)
+        audio_bytes = buf.getvalue()
+        fname = "alert.mp3"
+        if shutil.which("ffmpeg"):
+            with tempfile.TemporaryDirectory() as td:
+                inp = Path(td) / "in.mp3"
+                out = Path(td) / "out.mp3"
+                inp.write_bytes(audio_bytes)
+                subprocess.run(
+                    ["ffmpeg", "-y", "-i", str(inp), "-filter:a", "atempo=1.12", str(out)],
+                    check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                )
+                audio_bytes = out.read_bytes()
         requests.post(
             f"https://api.telegram.org/bot{token}/sendVoice",
             data={"chat_id": chat_id},
-            files={"voice": ("alert.mp3", buf, "audio/mpeg")},
+            files={"voice": (fname, io.BytesIO(audio_bytes), "audio/mpeg")},
             timeout=25,
         )
     except Exception as e:
