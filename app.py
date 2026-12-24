@@ -532,9 +532,35 @@ def run_forever():
 
 
 if __name__ == "__main__":
-    if len(sys.argv) > 1 and sys.argv[1] == "watch30":
-        import subprocess
-        import time
+    mode = sys.argv[1].lower() if len(sys.argv) > 1 else ""
+    if mode == "test":
+        ok = wa_post({
+            "template": {
+                "name": "mail_alert",
+                "components": [{
+                    "type": "body",
+                    "parameters": [
+                        {"type": "text", "text": "Test Mail Alert: Interview at 3:00 PM"},
+                        {"type": "text", "text": "Local voice & text check"}
+                    ]
+                }]
+            }
+        })
+        print("Sent!" if ok else "Failed!")
+        sys.exit(0 if ok else 1)
+
+    if mode == "once":
+        load_state()
+        init_db()
+        try:
+            poll(gmail_service())
+            check_reminders()
+        finally:
+            save_state()
+        sys.exit(0)
+
+    if mode == "watch30":
+        import subprocess, time
         log.info("Starting 30s local mail watcher (Ctrl+C to stop)...")
         while True:
             try:
