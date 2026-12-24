@@ -6,3 +6,4 @@ python-dotenv
 dateparser
 cryptography
 # Optional, only if you use EXTRACTOR=claude (paid): pip install anthropic
+gTTS

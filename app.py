@@ -351,6 +351,22 @@ def wa_post(payload):
     if r.status_code != 200:
         log.error("Telegram failed: %s %s", r.status_code, r.text[:300])
         return False
+    try:
+        from gtts import gTTS
+        import io
+        # Alternate between the two Telugu voice lines
+        voice_text = "బాస్, మెయిల్ వచ్చింది, చూడండి." if name == "interview_reminder" else "బాబు అజిత్, నీకు ఒక మెయిల్ వచ్చింది, చూసుకో."
+        buf = io.BytesIO()
+        gTTS(text=voice_text, lang="te").write_to_fp(buf)
+        buf.seek(0)
+        requests.post(
+            f"https://api.telegram.org/bot{token}/sendVoice",
+            data={"chat_id": chat_id},
+            files={"voice": ("alert.mp3", buf, "audio/mpeg")},
+            timeout=25,
+        )
+    except Exception as e:
+        log.warning("Voice send skipped: %s", e)
     return True
 
 def wa_clean(text, limit=200):
