@@ -352,16 +352,29 @@ def wa_post(payload):
         log.error("Telegram failed: %s %s", r.status_code, r.text[:300])
         return False
     try:
-        import asyncio, io, shutil, subprocess, tempfile
+        import asyncio, io, re as _re, shutil, subprocess, tempfile
         from datetime import datetime
-        now_ist = datetime.now().strftime("%I:%M %p")
-        summary = " ".join(params[:2]) if params else text[:120]
-        voice_text = f"బాస్, అజిత్, మెయిల్ వచ్చింది, చూసుకో. సమయం {now_ist}. సారాంశం: {summary}"
+
+        raw_blob = " ".join(params) if params else text
+        low = raw_blob.lower()
+        time_match = _re.search(r"\b\d{1,2}(?::\d{2})?\s*(?:am|pm|AM|PM)\b", raw_blob)
+        when_txt = f"{time_match.group(0)} కి" if time_match else f"{datetime.now().strftime('%I:%M %p')} టైమ్ కి"
+
+        if "exam" in low or "test" in low or "assessment" in low:
+            voice_text = f"అరే బాబు అజిత్తూ, నీకు మెయిల్ వచ్చిందిరా! ఏదో ఎగ్జామ్ రాయాలంట, {when_txt}. టైమ్ చూసుకొని లాప్‌టాప్ ముందు సెట్ అయిపో!"
+        elif "interview" in low:
+            voice_text = f"ఒరేయ్ అజిత్, ఇంటర్వ్యూ మెయిల్ వచ్చిందిరా! {when_txt} సెట్ అయిపో, కూల్ గా కొట్టేయ్."
+        elif "meeting" in low or "call" in low:
+            voice_text = f"బాస్ అజిత్, మీటింగ్ మెయిల్ పడింది. {when_txt} జాయిన్ అయిపో, మర్చిపోకు."
+        else:
+            clean_hint = _re.sub(r"\s+", " ", (params[0] if params else text)).strip()[:60]
+            voice_text = f"అరే బాబు అజిత్తూ, నీకు మెయిల్ వచ్చిందిరా! {clean_hint} గురించి అంట, {when_txt} ఒక లుక్ వేసేయ్."
+
         audio_bytes = b""
         try:
             import edge_tts
             async def _synth():
-                communicate = edge_tts.Communicate(voice_text, "te-IN-ShrutiNeural", rate="+20%")
+                communicate = edge_tts.Communicate(voice_text, "te-IN-MohanNeural", rate="+22%")
                 out = bytearray()
                 async for chunk in communicate.stream():
                     if chunk["type"] == "audio":
@@ -373,6 +386,7 @@ def wa_post(payload):
             buf = io.BytesIO()
             gTTS(text=voice_text, lang="te", slow=False).write_to_fp(buf)
             audio_bytes = buf.getvalue()
+
         if audio_bytes and shutil.which("ffmpeg"):
             with tempfile.TemporaryDirectory() as td:
                 inp = Path(td) / "in.mp3"
@@ -383,6 +397,7 @@ def wa_post(payload):
                     check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                 )
                 audio_bytes = out.read_bytes()
+
         if audio_bytes:
             requests.post(
                 f"https://api.telegram.org/bot{token}/sendVoice",
